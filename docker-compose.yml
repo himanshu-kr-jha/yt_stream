@@ -11,11 +11,9 @@ services:
     ports:
       - "${API_PORT:-8000}:8000"
     networks:
-      - default            # our own bridge (for API ingress)
-      - vision-stack       # so we can reach mediamtx by service name
+        - default
+    extra_hosts:
+        - "host.docker.internal:host-gateway"   # needed on Linux; harmless on macOS
 
 networks:
   default:
-  vision-stack:
-    name: vision-stack_default
-    external: true

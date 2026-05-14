@@ -48,10 +48,19 @@ parse_mtx() {
   local lan_ip
   lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
   local pub_host="${lan_ip:-127.0.0.1}"
-  echo "$creds" "$pub_host" "$port"
+  # One field per line — preserves empty creds. `read` with whitespace IFS
+  # would otherwise collapse a leading empty token and shift the rest left.
+  printf '%s\n%s\n%s\n' "$creds" "$pub_host" "$port"
 }
 
-read -r MTX_CREDS PUB_HOST MTX_PORT <<<"$(parse_mtx "$MEDIAMTX_BASE_URL")"
+{ IFS= read -r MTX_CREDS
+  IFS= read -r PUB_HOST
+  IFS= read -r MTX_PORT
+} < <(parse_mtx "$MEDIAMTX_BASE_URL")
+
+# Only pass -u to curl when creds are actually set; otherwise curl prompts for a password.
+MTX_AUTH=()
+[[ -n "${MTX_CREDS%@}" ]] && MTX_AUTH=(-u "${MTX_CREDS%@}")
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing dependency: $1" >&2; exit 1; }; }
 need curl
@@ -148,7 +157,7 @@ EOF
   printf '  waiting for stream to land on MediaMTX'
   local deadline=$(( $(date +%s) + 90 ))
   while [[ $(date +%s) -lt $deadline ]]; do
-    if curl -sf -u "${MTX_CREDS%@}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null \
+    if curl -sf "${MTX_AUTH[@]}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null \
         | jq -e '.ready == true' >/dev/null 2>&1; then
       echo " — ready"
       cmd_urls "$name"
@@ -215,7 +224,7 @@ cmd_logs() {
 }
 
 cmd_mtx() {
-  curl -sS -u "${MTX_CREDS%@}" "http://127.0.0.1:9997/v3/paths/list" \
+  curl -sS "${MTX_AUTH[@]}" "http://127.0.0.1:9997/v3/paths/list" \
     | jq -r '
       if .itemCount == 0 then "(no paths)"
       else
@@ -301,9 +310,9 @@ cmd_check() {
   # Byte-counter delta only works for local MediaMTX (we have API creds).
   if [[ "$host" == "mediamtx" || "$host" == "127.0.0.1" || "$host" == "$PUB_HOST" ]]; then
     local b1 b2
-    b1=$(curl -sS -u "${MTX_CREDS%@}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null | jq -r '.bytesReceived // 0')
+    b1=$(curl -sS "${MTX_AUTH[@]}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null | jq -r '.bytesReceived // 0')
     sleep 3
-    b2=$(curl -sS -u "${MTX_CREDS%@}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null | jq -r '.bytesReceived // 0')
+    b2=$(curl -sS "${MTX_AUTH[@]}" "http://127.0.0.1:9997/v3/paths/get/${name}" 2>/dev/null | jq -r '.bytesReceived // 0')
     local delta=$(( b2 - b1 ))
     if [[ $delta -gt 0 ]]; then
       echo "bytes/3s:    +${delta} (~$(( delta * 8 / 3000 )) kbps) — flowing ✅"
