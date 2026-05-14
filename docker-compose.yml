@@ -1,0 +1,21 @@
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: ytstream-api
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${API_PORT:-8000}:8000"
+    networks:
+      - default            # our own bridge (for API ingress)
+      - vision-stack       # so we can reach mediamtx by service name
+
+networks:
+  default:
+  vision-stack:
+    name: vision-stack_default
+    external: true
