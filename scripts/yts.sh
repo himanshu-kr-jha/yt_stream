@@ -45,8 +45,12 @@ parse_mtx() {
   local host="${rest%%:*}"
   local port="${rest##*:}"
   [[ "$host" == "$port" ]] && port="8554"
-  local lan_ip
-  lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+  local lan_ip=""
+  # macOS: ipconfig getifaddr; Linux: hostname -I
+  lan_ip=$(ipconfig getifaddr en0 2>/dev/null) \
+    || lan_ip=$(ipconfig getifaddr en1 2>/dev/null) \
+    || lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}') \
+    || lan_ip=""
   local pub_host="${lan_ip:-127.0.0.1}"
   # One field per line — preserves empty creds. `read` with whitespace IFS
   # would otherwise collapse a leading empty token and shift the rest left.
